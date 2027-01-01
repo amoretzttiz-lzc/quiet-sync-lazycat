@@ -12,7 +12,9 @@ update:
   allow_downgrade: false
   sync_license: false
   version_source:
-    type: manual
+    type: image
+    image: quiet-sync
+    bump: patch
 
 build:
   run_buildscript: true
@@ -23,6 +25,7 @@ images:
     service: quiet-sync
     source: docker.io/library/node
     channel: custom
+    sort: created
     tag_regex: '^24-alpine$'
     delivery:
       mode: direct
