@@ -1,0 +1,41 @@
+name: PR check
+
+on:
+  pull_request:
+    branches: [main]
+
+# 只构建校验与协议自测，不发布：只读令牌，不传任何商店密钥
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Protocol & Web Static Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build runtime bundle
+        run: bash scripts/build.sh
+      - name: Run 12 end-to-end protocol & WebSocket tests
+        run: node src/test-selfhost.mjs
+
+  build:
+    name: Build LPK
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: ca-x/lazycat-github-action@v1
+        with:
+          operation: build

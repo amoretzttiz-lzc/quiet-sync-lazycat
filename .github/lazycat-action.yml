@@ -1,0 +1,40 @@
+version: 1
+
+project:
+  root: .
+  build_config: lzc-build.yml
+  package_file: package.yml
+  output: dist/quiet-sync.lpk
+  target_arch: amd64
+
+update:
+  strategy: publish
+  allow_downgrade: false
+  sync_license: false
+  version_source:
+    type: image
+    image: quiet-sync
+    bump: patch
+
+build:
+  run_buildscript: true
+
+images:
+  - id: quiet-sync
+    target: service
+    service: quiet-sync
+    source: docker.io/library/node
+    channel: custom
+    sort: created
+    tag_regex: '^24-alpine$'
+    delivery:
+      mode: direct
+
+stores:
+  official:
+    enabled: false
+  private:
+    enabled: true
+    skip_if_version_exists: true
+    name: Quiet Sync
+    summary: 开源本地笔记 Quiet 的原生自托管同步服务与离线 GPUI WASM 网页端（Node.js + SQLite + 本地存储，零 Cloudflare 依赖）。
