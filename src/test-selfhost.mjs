@@ -3,9 +3,10 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brotliCompressSync } from "node:zlib";
 import WebSocket from "../content/app/node_modules/ws/index.js";
 import { createQuietSyncServer } from "../content/app/server.mjs";
 
@@ -45,11 +46,11 @@ async function run() {
     assert.equal(st.server.storage, "r2");
     console.log("PASS 1: /v1/status =", JSON.stringify(st));
 
-    const homeRes = await fetch(`${base}/`, { headers: { "Accept-Language": "zh-CN" } });
+    const homeRes = await fetch(`${base}/server`, { headers: { "Accept-Language": "zh-CN" } });
     assert.equal(homeRes.status, 200);
     const homeHtml = await homeRes.text();
     assert.match(homeHtml, /https:\/\/quiet-sync\.lazycat1012\.heiyu\.space/);
-    console.log("PASS 2: / home page renders public URL");
+    console.log("PASS 2: /server page renders public URL");
 
     // 2. CORS preflight for app.quiet.md vs disallowed origin
     const preOk = await fetch(`${base}/v1/status`, {
@@ -279,6 +280,58 @@ async function run() {
     assert.equal(histJson.versions.length, 1);
     assert.equal(histJson.versions[0].sha, smallSha);
     console.log("PASS 11: Full persistence across server restart verified!");
+
+    await srv.close();
+
+    // 12. Verify offline Web WASM static serving (`/`, `/server`, `/sw.js`, `/a/*`, `/z/*.br`, `/auth/environment`)
+    const mockWebDir = join(tempDir, "mock-web");
+    mkdirSync(join(mockWebDir, "a"), { recursive: true });
+    mkdirSync(join(mockWebDir, "z"), { recursive: true });
+    writeFileSync(join(mockWebDir, "index.html"), "<!doctype html><title>Quiet Web</title>");
+    writeFileSync(join(mockWebDir, "sw.js"), "// sw");
+    writeFileSync(join(mockWebDir, "a", "boot.123456.js"), "console.log('boot');");
+    const fakeWasm = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+    writeFileSync(join(mockWebDir, "z", "quiet_md.123456.wasm.br"), brotliCompressSync(fakeWasm));
+
+    srv = await createQuietSyncServer({
+      dataDir: tempDir,
+      webDir: mockWebDir,
+      host: "127.0.0.1",
+      port: 0,
+      quietKey: TEST_KEY,
+      allowedOrigins: "https://app.quiet.md,https://quiet-sync.lazycat1012.heiyu.space",
+      publicApi: "https://quiet-sync.lazycat1012.heiyu.space",
+    });
+    base = `http://127.0.0.1:${srv.port}`;
+
+    const webRoot = await fetch(`${base}/`);
+    assert.equal(webRoot.status, 200);
+    assert.equal(webRoot.headers.get("x-quiet-shell"), "1");
+    assert.match(webRoot.headers.get("content-security-policy") || "", /wasm-unsafe-eval/);
+    assert.match(await webRoot.text(), /Quiet Web/);
+
+    const serverInfo = await fetch(`${base}/server`, { headers: { "Accept-Language": "zh-CN" } });
+    assert.equal(serverInfo.status, 200);
+    assert.match(await serverInfo.text(), /https:\/\/quiet-sync\.lazycat1012\.heiyu\.space/);
+
+    const swRes = await fetch(`${base}/sw.js`);
+    assert.equal(swRes.status, 200);
+    assert.equal(swRes.headers.get("cache-control"), "no-cache");
+
+    const assetRes = await fetch(`${base}/a/boot.123456.js`);
+    assert.equal(assetRes.status, 200);
+    assert.match(assetRes.headers.get("cache-control") || "", /immutable/);
+
+    const wasmRes = await fetch(`${base}/z/quiet_md.123456.wasm`);
+    assert.equal(wasmRes.status, 200);
+    assert.equal(wasmRes.headers.get("content-type"), "application/wasm");
+    const gotWasm = Buffer.from(await wasmRes.arrayBuffer());
+    assert.deepEqual(gotWasm, fakeWasm);
+
+    const envRes = await fetch(`${base}/auth/environment`);
+    assert.equal(envRes.status, 200);
+    assert.deepEqual(await envRes.json(), { environment: "prod" });
+    console.log("PASS 12: Offline Web WASM static routes, CSP, brotli, and /server route verified!");
   } finally {
     await srv.close().catch(() => {});
     rmSync(tempDir, { recursive: true, force: true });
@@ -286,4 +339,4 @@ async function run() {
 }
 
 await run();
-console.log("ALL 11 END-TO-END PROTOCOL TESTS PASSED!");
+console.log("ALL 12 END-TO-END PROTOCOL & WEB TESTS PASSED!");

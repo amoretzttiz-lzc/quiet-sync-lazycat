@@ -1,0 +1,36 @@
+name: Build Offline Web WASM Assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_commit:
+        description: "s1dashu/quiet-md commit SHA"
+        required: true
+        default: "bdbc1464d0a0134d08ebf7ad3fdbd36a5b0e04b3"
+      version:
+        description: "Release version tag (e.g. 0.2.20)"
+        required: true
+        default: "0.2.20"
+
+permissions:
+  contents: write
+
+jobs:
+  build-web:
+    name: Compile GPUI Web WASM
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build Web WASM tarball
+        run: |
+          bash scripts/build-web-wasm.sh
+      - name: Upload Release Asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="web-v${{ inputs.version }}"
+          FILE=".cache/quiet-web-v${{ inputs.version }}.tar.gz"
+          SUM=$(sha256sum "$FILE" | awk '{print $1}')
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Quiet Web WASM v${{ inputs.version }}" --notes "Prebuilt open-source Quiet GPUI WASM Web Client from s1dashu/quiet-md@${{ inputs.upstream_commit }}. SHA-256: \`$SUM\`"
+          gh release upload "$TAG" "$FILE" --clobber

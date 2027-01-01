@@ -15,6 +15,7 @@ import {
 } from "./do-runtime.mjs";
 import { NativeFsR2Bucket } from "./fs-r2.mjs";
 import { NativeD1Database } from "./sqlite-d1.mjs";
+import { createWebHandler } from "./web-static.mjs";
 
 const MAX_BODY_BYTES = 34 * 1024 * 1024; // 32 MiB + framing headroom
 
@@ -144,6 +145,8 @@ export async function createQuietSyncServer(options = {}) {
   const quotaBytes = String(options.quotaBytes || process.env.QUOTA_BYTES || 100 * 1024 ** 3);
   const e2eeMode = (options.e2ee ?? process.env.E2EE ?? "opt-in").trim();
   const workerPath = options.workerPath || join(import.meta.dirname, "worker.mjs");
+  const webDir = options.webDir !== undefined ? options.webDir : process.env.WEB_DIR || join(import.meta.dirname, "web");
+  const tryServeWeb = createWebHandler(webDir);
 
   mkdirSync(dataDir, { recursive: true });
   const keyInfo = ensureQuietKey(dataDir, options.quietKey ?? process.env.QUIET_KEY);
@@ -216,7 +219,21 @@ export async function createQuietSyncServer(options = {}) {
   const server = http.createServer(async (nodeReq, nodeRes) => {
     try {
       const method = (nodeReq.method || "GET").toUpperCase();
-      const url = buildRequestUrl(nodeReq, publicApi);
+      const rawUrl = nodeReq.url || "/";
+      const parsedPath = new URL(rawUrl, "http://localhost").pathname;
+
+      // Serve offline GPUI WASM Web Client at `/`, `/a/*`, `/z/*`, `/sw.js` when bundled.
+      if (tryServeWeb && tryServeWeb(nodeReq, nodeRes, parsedPath)) {
+        return;
+      }
+
+      // Keep upstream selfhost server info & key-entry page reachable at `/server`.
+      const effectiveReq =
+        parsedPath === "/server" || parsedPath === "/server/"
+          ? Object.assign(Object.create(nodeReq), { url: rawUrl.replace(/^\/server\/?/, "/") || "/" })
+          : nodeReq;
+
+      const url = buildRequestUrl(effectiveReq, publicApi);
       const headers = buildFetchHeaders(nodeReq);
 
       let body;
