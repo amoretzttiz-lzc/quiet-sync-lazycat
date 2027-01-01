@@ -1,0 +1,5 @@
+manifest: ./lzc-manifest.yml
+contentdir: ./content
+pkgout: ./dist
+icon: ./icon.png
+buildscript: bash ./scripts/build.sh

@@ -1,0 +1,18 @@
+package: community.lazycat.app.quiet-sync
+version: 0.2.20
+name: Quiet Sync
+description: Self-hosted Quiet notes sync server running natively on Node.js + SQLite + local filesystem (zero Cloudflare dependencies).
+author: s1dashu (LazyCat native packaging by shiery)
+license: MIT
+homepage: https://github.com/s1dashu/quiet-md
+min_os_version: 1.5.0
+locales:
+  zh-CN:
+    name: Quiet 同步服务
+    description: 开源本地笔记应用 Quiet 的原生自托管同步服务端（Node.js + SQLite + 本地磁盘存储，零 Cloudflare 依赖，兼容桌面端、手机端与 app.quiet.md 网页端）。
+  en-US:
+    name: Quiet Sync
+    description: Native self-hosted sync server for Quiet notes (Node.js + SQLite + local storage, zero Cloudflare dependencies, compatible with Desktop, Mobile, and app.quiet.md).
+permissions:
+  required:
+    - net.internet

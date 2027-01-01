@@ -1,0 +1,10 @@
+{
+  "name": "quiet-sync-lazycat",
+  "version": "0.2.20",
+  "private": true,
+  "type": "module",
+  "description": "Self-hosted Quiet sync server running natively on Node.js + SQLite + local filesystem (zero Cloudflare dependencies)",
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}

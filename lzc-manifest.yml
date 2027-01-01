@@ -1,0 +1,52 @@
+usage: |
+  Quiet 同步服务（原生 Node.js + SQLite + 本地磁盘存储，脱离 Cloudflare Workers 框架运行在懒猫微服上）。
+
+  【首次连接】
+  首次启动会自动在 /lzcapp/var/data/quiet-key 生成一把 260-bit 服务器密钥（权限 0600，不输出到日志）。
+  1. 在宿主机只读查看一次密钥：
+     cat /lzcsys/data/appvar/community.lazycat.app.quiet-sync/data/quiet-key
+  2. 打开本应用首页（https://{{ .S.AppDomain }}/），粘贴密钥即可生成「在 Quiet 中打开」按钮与连接链接；
+     或直接在 Quiet 客户端进入「设置 › 同步 › 自己的服务器 › 连接已有的服务器」，填入：
+     https://{{ .S.AppDomain }}/pair#<密钥>
+  3. 后续添加手机或其他电脑：在已连接的 Quiet 里点「添加设备」扫码即可，无需再输入主密钥；
+     也支持在客户端内随时点「更换密钥」。
+
+  【网页端】
+  已默认放行 https://app.quiet.md 跨域连接（ALLOWED_ORIGINS），可直接通过官方网页端连入本同步服。
+application:
+  subdomain: quiet-sync
+  background_task: true
+  public_path:
+    - /
+  upstreams:
+    - location: /
+      backend: http://quiet-sync:8787
+      disable_trim_location: true
+      fix_websocket_header: true
+services:
+  quiet-sync:
+    image: node:24-alpine
+    command: node /lzcapp/pkg/content/app/server.mjs
+    environment:
+      - PORT=8787
+      - HOST=0.0.0.0
+      - DATA_DIR=/data
+      - PUBLIC_API=https://{{ .S.AppDomain }}
+      - ALLOWED_ORIGINS=https://app.quiet.md
+      - SERVER_VERSION=0.2.20-lzc
+      - QUOTA_BYTES=107374182400
+      - E2EE=opt-in
+      - TZ=Asia/Shanghai
+    binds:
+      - /lzcapp/var/data:/data
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - '-e'
+        - >-
+          fetch('http://127.0.0.1:8787/v1/status').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
